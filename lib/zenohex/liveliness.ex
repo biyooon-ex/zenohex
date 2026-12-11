@@ -23,6 +23,17 @@ defmodule Zenohex.Liveliness do
 
     - `key_expr` - The key expression matching liveliness tokens to query
 
+  ## Return values
+
+  Returns `{:ok, replies}` when the query is finalized (the reply channel is
+  closed). `replies` may be an empty list: it means that no reply arrived before
+  the query was finalized. It does not guarantee that no matching data exists or
+  that no network failure occurred.
+
+  Returns `{:error, :timeout}` if `timeout` expires before the query is finalized
+  and no reply has been received. If some replies have been received when
+  `timeout` expires, they are returned as `{:ok, replies}`.
+
   ## Examples
 
       iex> Zenohex.Liveliness.get(session_id, "key/expr", 100)
