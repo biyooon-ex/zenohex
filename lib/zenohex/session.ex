@@ -289,7 +289,7 @@ defmodule Zenohex.Session do
   ## Examples
 
       iex> {:ok, session_id} = Zenohex.Session.open()
-      iex> Zenohex.Session.get(session_id, "key/expr")
+      iex> Zenohex.Session.get(session_id, "key/expr", 100)
       {:ok, [%Zenohex.Sample{}]}
   """
   @spec get(session_id :: id(), String.t(), non_neg_integer(), get_opts()) ::
