@@ -70,6 +70,14 @@ defmodule Zenohex.QuerierTest do
              Task.await(task)
   end
 
+  test "get/3 returns an empty list when no one replies", context do
+    {:ok, querier_id} = Zenohex.Session.declare_querier(context.session_id, "no/replier/**")
+
+    on_exit(fn -> :ok = Zenohex.Querier.undeclare(querier_id) end)
+
+    assert {:ok, []} = Zenohex.Querier.get(querier_id, 100)
+  end
+
   test "get_async/2 delivers put replies to pid", context do
     assert :ok = Zenohex.Querier.get_async(context.querier_id, self())
 

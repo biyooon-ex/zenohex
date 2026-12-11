@@ -286,6 +286,17 @@ defmodule Zenohex.Session do
   - `timeout` : Timeout in milliseconds to wait for query replies.
   - `opts` : Options for the get operation.
 
+  ## Return values
+
+  Returns `{:ok, replies}` when the query is finalized (the reply channel is
+  closed). `replies` may be an empty list: it means that no reply arrived before
+  the query was finalized. It does not guarantee that no matching data exists or
+  that no network failure occurred.
+
+  Returns `{:error, :timeout}` if `timeout` expires before the query is finalized
+  and no reply has been received. If some replies have been received when
+  `timeout` expires, they are returned as `{:ok, replies}`.
+
   ## Examples
 
       iex> {:ok, session_id} = Zenohex.Session.open()

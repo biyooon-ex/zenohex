@@ -66,4 +66,8 @@ defmodule Zenohex.LivelinessTest do
     assert {:ok, [%Zenohex.Sample{kind: :put}]} =
              Zenohex.Liveliness.get(context.session_id, "key/expr", 100)
   end
+
+  test "get/3 returns an empty list when no token exists", context do
+    assert {:ok, []} = Zenohex.Liveliness.get(context.session_id, "key/expr", 100)
+  end
 end
