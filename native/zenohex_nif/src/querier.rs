@@ -57,9 +57,10 @@ fn querier_get<'a>(
                 return Err(rustler::Error::Term(Box::new(crate::atoms::timeout())));
             }
             Err(error) => {
-                // If the channel disconnected after receiving some replies,
-                // treat it as a successful completion and return what we collected.
-                if channel_handler.is_disconnected() && !replies.is_empty() {
+                // The channel is closed when Zenoh finalizes the query.
+                // Treat it as a successful completion and return what we collected,
+                // even if no replies were received (an empty list).
+                if channel_handler.is_disconnected() {
                     break;
                 }
                 return Err(rustler::Error::Term(crate::zenoh_error!(error)));

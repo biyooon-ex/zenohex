@@ -209,8 +209,8 @@ defmodule Zenohex.SessionTest do
     assert_receive %Zenohex.Sample{kind: :delete, key_expr: "key/expr", timestamp: ^timestamp}
   end
 
-  test "get/3", context do
-    assert {:error, _} = Zenohex.Session.get(context.session_id, "key/expr", 100)
+  test "get/3 returns an empty list when no one replies", context do
+    assert {:ok, []} = Zenohex.Session.get(context.session_id, "key/expr", 100)
   end
 
   test "new_timestamp/1", context do
