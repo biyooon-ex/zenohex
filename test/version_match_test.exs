@@ -1,149 +1,96 @@
 defmodule Zenohex.VersionMatchTest do
   use ExUnit.Case
 
-  defp tool_versions_map do
-    File.read!(".tool-versions")
-    |> String.split("\n")
-    |> Enum.reduce(%{}, fn line, acc ->
-      cond do
-        String.contains?(line, "erlang") ->
-          [_, version] = String.split(line, " ")
-          Map.put(acc, :erlang, version)
+  @readme "README.md"
+  @cargo_toml "native/zenohex_nif/Cargo.toml"
+  @cargo_lock "native/zenohex_nif/Cargo.lock"
 
-        String.contains?(line, "elixir") ->
-          [_, version] = String.split(line, " ")
-          [version, "otp", _] = String.split(version, "-")
-          Map.put(acc, :elixir, version)
+  test "the README dependency example matches the project version on stable releases" do
+    project_version = Keyword.fetch!(Mix.Project.config(), :version)
+    requirement = version(@readme, ~r/^\s*\{:zenohex,\s*"([^"]+)"/m)
 
-        true ->
-          acc
-      end
-    end)
+    assert String.starts_with?(requirement, "~> ")
+    assert {:ok, _} = Version.parse_requirement(requirement)
+
+    # Pre-releases may keep the README on the latest stable version.
+    if Version.parse!(project_version).pre == [] do
+      assert requirement == "~> #{project_version}"
+    end
   end
 
-  defp beam_versions_list do
-    File.read!(".github/workflows/test.yml")
-    |> String.split("\n")
-    |> Enum.reduce({[], nil}, fn line, {pairs, current_otp} ->
-      cond do
-        String.contains?(line, "otp_version:") ->
-          [_, version] = String.split(line, ":")
-          {pairs, String.trim(version)}
+  test "the Zenoh version used in release notes matches Cargo.toml and Cargo.lock" do
+    announcement = ~r/^\*\*Currently, Zenohex uses version (\S+) of Zenoh\.\*\*\r?$/m
+    zenoh = version(@readme, announcement)
 
-        String.contains?(line, "elixir_version:") and current_otp != nil ->
-          [_, version] = String.split(line, ":")
-          pair = %{erlang: current_otp, elixir: String.trim(version)}
-          {[pair | pairs], nil}
-
-        true ->
-          {pairs, current_otp}
-      end
-    end)
-    |> elem(0)
-    |> Enum.reverse()
+    assert Toml.decode_file!(@cargo_toml)["dependencies"]["zenoh"]["version"] == "=#{zenoh}"
+    assert zenoh in locked_versions("zenoh")
   end
 
   describe "Elixir/Erlang" do
-    for filename <- [
-          "code-analysis.yml",
-          "release-automation.yml"
-        ] do
+    for filename <- ["code-analysis.yml", "release-automation.yml"] do
       test "#{filename} version match" do
-        ciyaml_versions_map =
-          File.read!(".github/workflows/#{unquote(filename)}")
-          |> String.split("\n")
-          |> Enum.reduce(%{}, fn line, acc ->
-            cond do
-              String.contains?(line, "OTP_VERSION: ") ->
-                [_, version] = String.split(line, ": ")
-                Map.put(acc, :erlang, version)
+        workflow = ".github/workflows/" <> unquote(filename)
+        tools = tool_versions()
 
-              String.contains?(line, "ELIXIR_VERSION: ") ->
-                [_, version] = String.split(line, ": ")
-                Map.put(acc, :elixir, version)
-
-              true ->
-                acc
-            end
-          end)
-
-        assert tool_versions_map().erlang == ciyaml_versions_map.erlang
-        assert tool_versions_map().elixir == ciyaml_versions_map.elixir
+        assert version(workflow, ~r/^\s*OTP_VERSION:\s*(\S+)/m) == tools.erlang
+        assert version(workflow, ~r/^\s*ELIXIR_VERSION:\s*(\S+)/m) == tools.elixir
       end
     end
 
-    test "test.yml includes current tool versions in beam matrix" do
-      assert tool_versions_map() in beam_versions_list()
+    test "test.yml includes the Erlang/Elixir pair from .tool-versions" do
+      tools = tool_versions()
+      pair = ~r/^\s*-\s+otp_version:\s*(\S+)\s+elixir_version:\s*(\S+)/m
+      pairs = Regex.scan(pair, File.read!(".github/workflows/test.yml"), capture: :all_but_first)
+
+      assert [tools.erlang, tools.elixir] in pairs
     end
 
-    test "README version match" do
-      readme_versions_map =
-        File.read!("README.md")
-        |> String.split("\n")
-        |> Enum.reduce(%{}, fn line, acc ->
-          cond do
-            String.starts_with?(line, "- Elixir ") ->
-              [_, version] = String.split(line, "- Elixir ")
-              [elixir_version, "otp", _] = String.split(version, "-")
-              Map.put(acc, :elixir, elixir_version)
+    test "the README and .tool-versions use the Elixir build for the configured OTP" do
+      tools = tool_versions()
+      [otp_major | _] = String.split(tools.erlang, ".")
 
-            String.starts_with?(line, "- Erlang/OTP ") ->
-              [_, version] = String.split(line, "- Erlang/OTP ")
-              Map.put(acc, :erlang, version)
-
-            true ->
-              acc
-          end
-        end)
-
-      assert tool_versions_map().erlang == readme_versions_map.erlang
-      assert tool_versions_map().elixir == readme_versions_map.elixir
+      assert tools.otp == otp_major
+      assert version(@readme, ~r/^- Erlang\/OTP (\S+)/m) == tools.erlang
+      assert version(@readme, ~r/^- Elixir (\S+)/m) == "#{tools.elixir}-otp-#{otp_major}"
     end
   end
 
   describe "Rust" do
     test "package version match" do
-      version_on_mix_exs =
-        Mix.Project.config()
-        |> Keyword.fetch!(:version)
+      project_version = Keyword.fetch!(Mix.Project.config(), :version)
 
-      version_on_cargo_toml =
-        Toml.decode_file!("native/zenohex_nif/Cargo.toml")["package"]["version"]
-
-      version_on_cargo_lock =
-        Toml.decode_file!("native/zenohex_nif/Cargo.lock")["package"]
-        |> Enum.filter(fn map -> map["name"] == "zenohex_nif" end)
-        |> List.first()
-        |> Map.get("version")
-
-      assert version_on_mix_exs == version_on_cargo_toml
-      assert version_on_mix_exs == version_on_cargo_lock
+      assert Toml.decode_file!(@cargo_toml)["package"]["version"] == project_version
+      assert locked_versions("zenohex_nif") == [project_version]
     end
 
     test "rust version match" do
-      ["uses", "dtolnay/rust-toolchain", rust_version_on_yaml] =
-        File.read!(".github/workflows/nif_precompile.yml")
-        |> String.split("\n")
-        |> Enum.filter(fn line -> String.contains?(line, "dtolnay/rust-toolchain@") end)
-        |> List.first()
-        |> String.split([":", "@"])
-        |> Enum.map(&String.trim/1)
+      rust = Toml.decode_file!("native/zenohex_nif/rust-toolchain.toml")["toolchain"]["channel"]
+      action = ~r/^\s*uses:\s*dtolnay\/rust-toolchain@(\S+)/m
 
-      rust_version_on_toml =
-        Toml.decode_file!("native/zenohex_nif/rust-toolchain.toml")["toolchain"]["channel"]
+      assert version(".github/workflows/nif_precompile.yml", action) == rust
+      assert version(@readme, ~r/^- Rust (\S+)/m) == rust
+    end
+  end
 
-      rust_version_on_readme =
-        File.read!("README.md")
-        |> String.split("\n")
-        |> Enum.find_value(fn line ->
-          if String.starts_with?(line, "- Rust ") do
-            [_, version] = String.split(line, "- Rust ")
-            version
-          end
-        end)
+  defp tool_versions do
+    erlang = version(".tool-versions", ~r/^erlang\s+(\S+)/m)
+    build = version(".tool-versions", ~r/^elixir\s+(\S+)/m)
+    [elixir, otp] = String.split(build, "-otp-")
+    %{erlang: erlang, elixir: elixir, otp: otp}
+  end
 
-      assert rust_version_on_yaml == rust_version_on_toml
-      assert rust_version_on_readme == rust_version_on_toml
+  defp locked_versions(name) do
+    packages = Toml.decode_file!(@cargo_lock)["package"]
+    for %{"name" => ^name, "version" => version} <- packages, do: version
+  end
+
+  defp version(path, pattern) do
+    matches = Regex.scan(pattern, File.read!(path), capture: :all_but_first)
+
+    case Enum.uniq(matches) do
+      [[value]] -> value
+      [] -> flunk("No version matching #{inspect(pattern)} in #{path}")
+      values -> flunk("Conflicting versions in #{path} (#{inspect(values)})")
     end
   end
 end

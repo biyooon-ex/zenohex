@@ -183,13 +183,20 @@ Therefore, we clearly specify these version numbers with `==` in mix.exs and `=`
 
 ### How to release
 
+Stable Zenohex releases normally follow the minor and patch numbers of the supported Zenoh version.
+We may publish a Zenohex pre-release for new features while keeping the same Zenoh dependency.
+
+When updating the Zenoh crate, update the version in [Usage](#usage) to match `Cargo.toml` and `Cargo.lock`. The release workflow copies that line into the release notes.
+
 Before releasing a new version of Zenohex, we usually run `cargo update` in `native/zenohex_nif` to update the dependencies of cargo packages. 
 
 We expect [release-automation.yml](https://github.com/biyooon-ex/zenohex/blob/main/.github/workflows/release-automation.yml) to automatically trigger the following workflow when the version numbers in `mix.exs`, `Cargo.toml`, and `Cargo.lock` are updated and pushed to main branch; if that doesn’t happen, operate the following steps manually.
 
 These steps just follow the [Recommended flow of rustler_precompiled](https://hexdocs.pm/rustler_precompiled/precompilation_guide.html#recommended-flow).
 
-1. Change versions, `mix.exs`, `native/zenohex_nif/Cargo.toml`
+1. Update the Zenohex version in `mix.exs` and `native/zenohex_nif/Cargo.toml`.
+   For stable releases, use the same version after `~>` in both README dependency examples.
+   For pre-releases, the examples may keep pointing to the latest stable version.
 2. Run test, this step changes `native/zenohex_nif/Cargo.lock` version
 3. Commit them and put the version tag, like v0.2.0
 4. Puth the tag, like `git push origin v0.2.0`. This step triggers the `.github/workflows/nif_precompile.yml`
