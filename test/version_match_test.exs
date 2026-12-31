@@ -5,11 +5,17 @@ defmodule Zenohex.VersionMatchTest do
   @cargo_toml "native/zenohex_nif/Cargo.toml"
   @cargo_lock "native/zenohex_nif/Cargo.lock"
 
-  test "the README dependency example uses the project version" do
+  test "the README dependency example matches the project version on stable releases" do
     project_version = Keyword.fetch!(Mix.Project.config(), :version)
     requirement = version(@readme, ~r/^\s*\{:zenohex,\s*"([^"]+)"/m)
 
-    assert requirement == "~> #{project_version}"
+    assert String.starts_with?(requirement, "~> ")
+    assert {:ok, _} = Version.parse_requirement(requirement)
+
+    # Pre-releases may keep the README on the latest stable version.
+    if Version.parse!(project_version).pre == [] do
+      assert requirement == "~> #{project_version}"
+    end
   end
 
   test "the Zenoh version used in release notes matches Cargo.toml and Cargo.lock" do
